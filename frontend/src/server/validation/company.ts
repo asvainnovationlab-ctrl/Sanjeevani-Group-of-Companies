@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toWebsiteUrl } from "@/data/companyProfiles";
+import { SECTION_KEYS } from "@/lib/company-sections";
 
 const optionalText = (max: number) =>
   z.string().trim().max(max).transform((value) => value || null).nullable().optional();
@@ -41,6 +42,31 @@ const currentYear = new Date().getFullYear();
 
 const httpsUrl = z.string().trim().url("Enter a full link starting with https://").refine((v) => v.startsWith("https://"), "Use an https:// link.").nullable().optional();
 
+export const keyFactsSchema = z.array(z.object({ label: z.string().trim().min(1).max(60), value: z.string().trim().min(1).max(120) })).max(12);
+
+// The company's map: a Google Maps embed address. The whole <iframe> code
+// from Google Maps (Share → Embed a map) may be pasted; only its src is kept.
+// Other sites are refused, so the page never frames arbitrary content.
+export const MAP_EMBED_PATTERN = /^https:\/\/(www\.google\.[a-z.]+\/maps\/embed\?|(www\.)?google\.[a-z.]+\/maps\?[^"]*output=embed|maps\.google\.[a-z.]+\/maps\?[^"]*output=embed)/i;
+const mapUrl = z
+  .string()
+  .max(5000)
+  .transform((v) => (/<iframe/i.test(v) ? (/src=["']([^"']+)["']/i.exec(v)?.[1] ?? "") : v).trim().replace(/&amp;/g, "&"))
+  .refine((v) => v === "" || MAP_EMBED_PATTERN.test(v), "In Google Maps choose Share → Embed a map, copy the HTML and paste it here.")
+  .transform((v) => v || null)
+  .nullable()
+  .optional();
+
+export const profileSectionsSchema = z
+  .array(z.object({
+    key: z.enum(SECTION_KEYS),
+    enabled: z.boolean(),
+    label: z.string().trim().max(40).optional().transform((v) => v || undefined),
+    showEmpty: z.boolean().optional(),
+  }))
+  .max(SECTION_KEYS.length)
+  .refine((list) => new Set(list.map((s) => s.key)).size === list.length, "Each section can only be listed once.");
+
 const companyFields = {
   name: z.string().trim().min(2, "Enter the company name.").max(160),
   slug: slugSchema,
@@ -65,6 +91,22 @@ const companyFields = {
   youtubeUrl: httpsUrl,
   seoTitle: z.string().trim().max(70).nullable().optional(),
   seoDescription: z.string().trim().max(160).nullable().optional(),
+  // Profile page
+  shortName: optionalText(60),
+  industry: optionalText(120),
+  headquarters: optionalText(200),
+  fullDescription: optionalText(10000),
+  keyFacts: keyFactsSchema.optional(),
+  background: optionalText(5000),
+  history: optionalText(5000),
+  coreValues: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  philosophy: optionalText(3000),
+  servicesTitle: optionalText(40),
+  registeredAddress: optionalText(300),
+  officeHours: optionalText(300),
+  mapUrl: mapUrl,
+  shareImageId: z.string().uuid().nullable().optional(),
+  profileSections: profileSectionsSchema.optional(),
 };
 
 const companyBase = z.object(companyFields);
@@ -104,6 +146,8 @@ export const locationsSchema = z.object({
         longitude: coordinate(-180, 180),
         phone,
         email,
+        imageId: z.string().uuid().nullable().optional(),
+        websiteUrl: website,
         isPrimary: z.boolean().optional(),
       }),
     )

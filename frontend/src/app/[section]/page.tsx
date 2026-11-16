@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import SectionPage from "@/components/SectionPage";
 import { loadSiteVacancies } from "@/server/public/vacancies";
+import { loadNewsroom } from "@/server/public/newsroom";
+import { loadCommunity } from "@/server/public/community";
 
 const sectionSlugs = [
   "our-story",
@@ -27,7 +29,8 @@ export function generateStaticParams() {
   return sectionSlugs.map((section) => ({ section }));
 }
 
-export function generateMetadata({ params }: { params: { section: string } }) {
+export async function generateMetadata(props: { params: Promise<{ section: string }> }) {
+  const params = await props.params;
   const titles: Record<string, string> = {
     "our-story": "Our story",
     "about-us": "About us",
@@ -57,12 +60,15 @@ export function generateMetadata({ params }: { params: { section: string } }) {
 // Re-render at most once a minute so vacancy counts follow what HR publishes.
 export const revalidate = 60;
 
-export default async function GroupSectionPage({
-  params,
-}: {
-  params: { section: string };
-}) {
+export default async function GroupSectionPage(
+  props: {
+    params: Promise<{ section: string }>;
+  }
+) {
+  const params = await props.params;
   if (!sectionSlugs.includes(params.section)) notFound();
   const siteVacancies = params.section === "careers" ? await loadSiteVacancies() : undefined;
-  return <SectionPage section={params.section} siteVacancies={siteVacancies} />;
+  const newsroom = params.section === "newsroom" || params.section === "gallery" ? await loadNewsroom() : undefined;
+  const community = params.section === "community" ? await loadCommunity() : undefined;
+  return <SectionPage section={params.section} siteVacancies={siteVacancies} newsroom={newsroom} community={community} />;
 }

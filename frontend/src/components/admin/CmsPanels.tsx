@@ -1,8 +1,13 @@
 "use client";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, formatDate, hasPermission, label, type Me } from "@/components/admin/api";
+import { LoadingInline } from "@/components/admin/Loading";
 import ContentManager, { type ContentConfig } from "@/components/admin/ContentManager";
 import { type Field, FieldInputs, fromItem, type Lookups, toInput } from "@/components/admin/FieldForm";
+import {
+  ACHIEVEMENT_FIELDS, CompanyCareers, CompanyNews, ItemsManager, OFFERING_FIELDS, RELATION_FIELDS, SectionsEditor, sectionsForSave,
+} from "@/components/admin/CompanyProfileTabs";
+import { resolveSections } from "@/lib/company-sections";
 
 type Company = Record<string, unknown> & {
   id: string; name: string; slug: string; status: string; updatedAt: string; sectorId: string | null; website: string | null;
@@ -76,7 +81,7 @@ const LEADER: ContentConfig = {
       fields: [
         { k: "title", label: "Title", type: "text", required: true },
         { k: "companyId", label: "Company", type: "select", options: "companies", empty: "Whole group" },
-        { k: "tier", label: "Shown under", type: "select", options: [["BOARD", "Board of directors"], ["TEAM", "Leadership team"]], required: true },
+        { k: "tier", label: "Shown under", type: "select", options: [["BOARD", "Board of directors"], ["EXECUTIVE", "Executive leadership"], ["TEAM", "Management team"]], required: true },
         { k: "isManagingDirector", label: "Managing Director of this company", type: "checkbox" },
       ],
     },
@@ -111,6 +116,19 @@ export function LeadershipPanel({ me }: { me: Me }) {
 
 const companyField: Field = { k: "companyId", label: "Company", type: "select", options: "companies", empty: "Sanjeevani Group (all)" };
 
+// The gallery under a story: as many photos and YouTube videos as needed.
+const storyMediaField: Field = {
+  k: "media", label: "Photos and videos", type: "rows", add: "Add a photo or video",
+  help: "Shown as a gallery on the story's page. For a video, paste a YouTube link instead of choosing a photo.",
+  blank: { mediaId: null, videoUrl: "", caption: "", altText: "" },
+  fields: [
+    { k: "mediaId", label: "Photo", type: "image", rel: "media", folder: "news" },
+    { k: "videoUrl", label: "Or a YouTube link", type: "url" },
+    { k: "caption", label: "Caption", type: "text" },
+    { k: "altText", label: "Description for screen readers", type: "text", help: "What the photo shows." },
+  ],
+};
+
 const NEWSROOM: Record<string, ContentConfig> = {
   news: {
     type: "news", noun: "press release or news", update: "content.update", publish: "content.publish",
@@ -125,6 +143,8 @@ const NEWSROOM: Record<string, ContentConfig> = {
       { k: "excerpt", label: "Summary", type: "textarea", help: "Shown in the newsroom list." },
       { k: "body", label: "Full text", type: "blocks", help: "Leave a blank line between paragraphs." },
       { k: "tags", label: "Tags", type: "lines", help: "One per line." },
+      { k: "linkUrl", label: "Link (optional)", type: "url", help: "The original article or more information. Shown as a Read more button on the story page." },
+      storyMediaField,
       { k: "publishAt", label: "Publish on (optional)", type: "datetime", help: "Leave empty to publish as soon as you press Save and publish." },
     ],
   },
@@ -141,6 +161,8 @@ const NEWSROOM: Record<string, ContentConfig> = {
       { k: "coverImageId", label: "Photo", type: "image", rel: "coverImage", folder: "news" },
       { k: "summary", label: "Summary", type: "textarea" },
       { k: "body", label: "Details", type: "blocks", help: "Leave a blank line between paragraphs." },
+      { k: "linkUrl", label: "Link (optional)", type: "url", help: "Registration or more information. Shown as a button on the event page." },
+      storyMediaField,
     ],
   },
   notices: {
@@ -153,6 +175,7 @@ const NEWSROOM: Record<string, ContentConfig> = {
       companyField,
       { k: "body", label: "Notice text", type: "textarea" },
       { k: "attachmentId", label: "Notice image (optional)", type: "image", rel: "attachment", folder: "news" },
+      storyMediaField,
     ],
   },
   videos: {
@@ -203,6 +226,51 @@ const GALLERY_VIDEOS: ContentConfig = {
   ],
 };
 
+// ----------------------------------------------------------------- community
+
+// The Community page: organisations shown as "Sanjeevani Group with <name>"
+// (logo, photo, story, website) and the photo mosaic below them.
+const COMMUNITY_PROGRAMS: ContentConfig = {
+  type: "community-programs", noun: "organisation", heading: "Organisations", update: "content.update", publish: "content.publish",
+  altFrom: "name",
+  title: (i) => String(i.name),
+  meta: (i) => String(i.tagline ?? (i.websiteUrl ? i.websiteUrl : "")),
+  fields: [
+    { k: "name", label: "Organisation name", type: "text", required: true, wide: true, help: "Shown as \u201cSanjeevani Group with <name>\u201d." },
+    { k: "tagline", label: "Tagline (optional)", type: "text" },
+    { k: "description", label: "What they do", type: "textarea", required: true },
+    { k: "logoId", label: "Logo", type: "image", rel: "logo", folder: "community" },
+    { k: "photoId", label: "Photo", type: "image", rel: "photo", folder: "community", help: "The large picture beside the text." },
+    { k: "websiteUrl", label: "Website (optional)", type: "url", help: "Know more opens this. Without one it opens the Contact page." },
+    { k: "sortOrder", label: "Order", type: "number" },
+  ],
+};
+
+const COMMUNITY_GALLERY: ContentConfig = {
+  type: "community-gallery", noun: "tile", heading: "Photo gallery", update: "content.update", publish: "content.publish",
+  altFrom: "altText",
+  title: (i) => (i.text ? `Text: ${String(i.text).slice(0, 60)}` : String(i.altText ?? "Photo")),
+  meta: (i) => (i.text ? "Text note" : "Photo"),
+  fields: [
+    { k: "imageId", label: "Photo", type: "image", rel: "image", folder: "community" },
+    { k: "altText", label: "Description for screen readers", type: "text", help: "What the photo shows." },
+    { k: "text", label: "Or a text note instead of a photo", type: "textarea", help: "Leave the photo empty to show this text as a tile." },
+    { k: "sortOrder", label: "Order", type: "number" },
+  ],
+};
+
+export function CommunityPanel({ me }: { me: Me }) {
+  const { lookups } = useLookups(me);
+  const [tab, setTab] = useState("programs");
+  return (
+    <>
+      <SubTabs tabs={[["programs", "Organisations"], ["gallery", "Photo gallery"]]} current={tab} onChange={setTab} />
+      <p className="adm-muted">Published items appear on the <a className="admin-link-button" href="/community" target="_blank" rel="noopener noreferrer">Community page</a>. Until anything is published there, the page keeps its current content.</p>
+      <ContentManager key={tab} me={me} config={tab === "programs" ? COMMUNITY_PROGRAMS : COMMUNITY_GALLERY} lookups={lookups} />
+    </>
+  );
+}
+
 export function NewsroomPanel({ me }: { me: Me }) {
   const { lookups } = useLookups(me);
   const [tab, setTab] = useState("news");
@@ -223,89 +291,102 @@ export function NewsroomPanel({ me }: { me: Me }) {
 
 // ---------------------------------------------------------------- businesses
 
-const COMPANY_HEAD: Field[] = [
-  { k: "s-basics", label: "Basic details", type: "section" },
+// Company form tabs. Fields keep their existing names; tabs only group them.
+const BASIC_FIELDS: Field[] = [
+  { k: "s-basics", label: "Company", type: "section" },
   { k: "name", label: "Company name", type: "text", required: true },
+  { k: "shortName", label: "Short name", type: "text", help: "Optional, e.g. SHP." },
   { k: "sectorId", label: "Category", type: "select", options: "sectors", empty: "No category" },
   { k: "sectorLabel", label: "Sector shown on the page", type: "text", required: true, help: "e.g. Healthcare, Education or Agriculture" },
   { k: "category", label: "Kind", type: "select", options: [["HEALTHCARE", "Healthcare"], ["EDUCATION", "Education"], ["AGRICULTURE", "Agriculture"], ["OTHER", "Other"]], required: true },
+  { k: "industry", label: "Industry or business type", type: "text" },
   { k: "establishedYear", label: "Established (year)", type: "number" },
-  { k: "s-images", label: "Logo and photo", type: "section", help: "The page photo is the large picture at the top of the company page." },
+  { k: "headquarters", label: "Headquarters", type: "text", help: "e.g. Pokhara, Nepal. Taken from the main office when empty." },
+  { k: "s-images", label: "Logo and cover image", type: "section", help: "The cover image is the large picture at the top of the company page." },
   { k: "logoId", label: "Logo", type: "image", rel: "logo", folder: "companies" },
-  { k: "bannerId", label: "Page photo", type: "image", rel: "banner", folder: "companies" },
-  { k: "s-about", label: "About the company", type: "section", help: "Shown in the page introduction and the Overview section." },
-  { k: "description", label: "Overview", type: "textarea", required: true },
-  { k: "mission", label: "Mission", type: "textarea" },
-  { k: "vision", label: "Vision", type: "textarea" },
-  { k: "services", label: "Services or departments", type: "lines", help: "One per line." },
-  { k: "s-contact", label: "Get in touch", type: "section", help: "Contact details shown at the bottom of the company page." },
+  { k: "bannerId", label: "Cover image", type: "image", rel: "banner", folder: "companies" },
+  { k: "s-text", label: "Description", type: "section" },
+  { k: "description", label: "Short description", type: "textarea", required: true, help: "One or two sentences, shown at the top of the page and on cards." },
+  { k: "fullDescription", label: "Full description", type: "textarea", help: "Shown in Overview. Leave a blank line between paragraphs." },
+  { k: "s-contact", label: "Main contact", type: "section" },
   { k: "email", label: "Email", type: "email" },
   { k: "phone", label: "Phone", type: "text" },
   { k: "website", label: "Website", type: "text", help: "e.g. www.example.com" },
 ];
-const COMPANY_TAIL: Field[] = [
-  { k: "s-social", label: "Social media", type: "section" },
+const OVERVIEW_FIELDS: Field[] = [
+  {
+    k: "keyFacts", label: "Key facts", type: "rows", add: "Add a fact", blank: { label: "", value: "" },
+    help: "Short facts listed beside the overview, e.g. Beds: 300 or Students: 1,200. Overview also previews the latest services, leaders, projects, news and vacancies automatically.",
+    fields: [
+      { k: "label", label: "Fact", type: "text", required: true },
+      { k: "value", label: "Value", type: "text", required: true },
+    ],
+  },
+];
+const ABOUT_FIELDS: Field[] = [
+  { k: "background", label: "Company background", type: "textarea" },
+  { k: "history", label: "History", type: "textarea" },
+  { k: "mission", label: "Mission", type: "textarea" },
+  { k: "vision", label: "Vision", type: "textarea" },
+  { k: "coreValues", label: "Core values", type: "lines", help: "One per line." },
+  { k: "philosophy", label: "Business philosophy", type: "textarea" },
+];
+const SERVICES_FIELDS: Field[] = [
+  { k: "servicesTitle", label: "Section title", type: "text", help: "e.g. Services, Products or Solutions. Default: Services." },
+  { k: "services", label: "Simple list", type: "lines", help: "One per line. Shown only while there are no detailed items below." },
+];
+const CONTACT_FIELDS: Field[] = [
+  { k: "s-offices", label: "Offices", type: "section", help: "Email, phone and website are under Basic information. The main office and branches are under Branches." },
+  { k: "registeredAddress", label: "Registered office address", type: "text" },
+  { k: "officeHours", label: "Office hours", type: "text", help: "e.g. Sunday to Friday, 9am to 5pm" },
+  { k: "mapUrl", label: "Map on the page", type: "textarea", help: "In Google Maps, find the office, choose Share → Embed a map, copy the HTML and paste it here. Until then the Sanjeevani Group map is shown." },
+  { k: "s-social", label: "Social media", type: "section", help: "Shown as icons in Get in touch. Until any are added, the Sanjeevani Group's accounts are shown." },
   { k: "facebookUrl", label: "Facebook", type: "url" },
   { k: "linkedinUrl", label: "LinkedIn", type: "url" },
   { k: "instagramUrl", label: "Instagram", type: "url" },
   { k: "youtubeUrl", label: "YouTube", type: "url" },
-  { k: "s-seo", label: "Search engines", type: "section", help: "Optional. The company name and overview are used when these are empty." },
+];
+const SEO_FIELDS: Field[] = [
+  { k: "s-seo", label: "Search engines and sharing", type: "section", help: "Optional. The company name and short description are used when these are empty." },
   { k: "seoTitle", label: "Search title", type: "text", help: "Up to 70 characters." },
-  { k: "seoDescription", label: "Search description", type: "textarea", help: "Up to 160 characters." },
+  { k: "seoDescription", label: "Meta description", type: "textarea", help: "Up to 160 characters." },
+  { k: "shareImageId", label: "Social sharing image", type: "image", rel: "shareImage", folder: "companies", help: "Shown when the page is shared. The cover image is used when empty." },
   { k: "s-display", label: "Display", type: "section" },
   { k: "featured", label: "Feature this company", type: "checkbox" },
   { k: "sortOrder", label: "Order in lists", type: "number" },
 ];
 // All company fields, for converting to and from the API in one go.
-const COMPANY_FIELDS: Field[] = [...COMPANY_HEAD, ...COMPANY_TAIL];
+const COMPANY_FIELDS: Field[] = [...BASIC_FIELDS, ...OVERVIEW_FIELDS, ...ABOUT_FIELDS, ...SERVICES_FIELDS, ...CONTACT_FIELDS, ...SEO_FIELDS];
+const FIELD_TABS: Record<string, Field[]> = { basic: BASIC_FIELDS, overview: OVERVIEW_FIELDS, about: ABOUT_FIELDS, services: SERVICES_FIELDS, branches: [], contact: CONTACT_FIELDS, seo: SEO_FIELDS };
+const COMPANY_TABS: [string, string][] = [
+  ["basic", "Basic information"], ["overview", "Overview"], ["about", "About us"], ["services", "Services / Products"], ["leadership", "Leadership"], ["branches", "Branches"],
+  ["businesses", "Businesses"], ["projects", "Projects & achievements"], ["news", "News & updates"], ["careers", "Careers"], ["gallery", "Gallery"],
+  ["contact", "Contact information"], ["seo", "SEO & publishing"],
+];
 const LOCATION_FIELDS: Field[] = [
   {
-    k: "locations", label: "Offices and addresses", type: "rows", add: "Add a location",
-    blank: { name: "Head office", addressLine: "", municipality: "", district: "", province: "", phone: "", email: "", isPrimary: false },
+    k: "locations", label: "Main office and branches", type: "rows", add: "Add a branch",
+    help: "Tick Main office for the headquarters. Every other entry is shown as a branch card, with its photo and website when given.",
+    blank: { name: "", imageId: null, addressLine: "", municipality: "", district: "", province: "", phone: "", email: "", websiteUrl: "", isPrimary: false },
     fields: [
-      { k: "name", label: "Name", type: "text", required: true },
+      { k: "name", label: "Branch name", type: "text", required: true },
+      { k: "imageId", label: "Branch photo", type: "image", rel: "image", folder: "companies" },
       { k: "addressLine", label: "Address", type: "text" },
       { k: "municipality", label: "Municipality", type: "text" },
       { k: "district", label: "District", type: "text" },
       { k: "province", label: "Province", type: "text" },
       { k: "phone", label: "Phone", type: "text" },
       { k: "email", label: "Email", type: "email" },
-      { k: "isPrimary", label: "Main office", type: "checkbox" },
+      { k: "websiteUrl", label: "Website (if any)", type: "text", help: "e.g. www.example.com" },
+      { k: "isPrimary", label: "Main office (headquarters)", type: "checkbox" },
     ],
   },
 ];
 
-// The people shown in the Leadership section of this company's page. They are
-// managed under Leadership, where one person can hold roles in several companies.
-function CompanyLeaders({ me, companyId }: { me: Me; companyId: string }) {
-  const [rows, setRows] = useState<{ id: string; name: string; status: string; title: string; md: boolean }[] | null>(null);
-  useEffect(() => {
-    if (!hasPermission(me, "leader.update")) { setRows([]); return; }
-    api<{ items: { id: string; name: string; status: string; assignments: { companyId: string | null; title: string; isManagingDirector: boolean }[] }[] }>("/api/admin/content/leaders")
-      .then((r) => setRows(r.items.flatMap((l) => l.assignments.filter((a) => a.companyId === companyId).map((a) => ({ id: l.id, name: l.name, status: l.status, title: a.title, md: a.isManagingDirector })))))
-      .catch(() => setRows([]));
-  }, [me, companyId]);
-  const hasMd = rows?.some((r) => r.md);
-  return (
-    <div className="adm-company-leaders adm-field-wide">
-      <div className="adm-form-section"><h4>Leadership on this page</h4><p className="adm-muted">The Chairman is shown on every company page. Add the Managing Director and other leaders under Leadership, choosing this company in their role.</p></div>
-      {rows === null ? <p className="adm-muted">Loading…</p> : rows.length === 0 ? (
-        <p className="admin-message admin-error">No Managing Director yet. Until one is added, the page shows &ldquo;To be announced&rdquo;.</p>
-      ) : (
-        <ul className="adm-plain-cards">
-          {rows.map((r) => (
-            <li key={r.id + r.title}><strong>{r.name}</strong><span>{r.title}{r.md ? ", Managing Director" : ""}</span><span className={`admin-badge admin-badge-${r.status.toLowerCase()}`}>{label(r.status)}</span></li>
-          ))}
-        </ul>
-      )}
-      {rows && rows.length > 0 && !hasMd && <p className="adm-muted">None of these is ticked as Managing Director, so the page still shows &ldquo;To be announced&rdquo;.</p>}
-    </div>
-  );
-}
-
 export function BusinessesPanel({ me }: { me: Me }) {
   const { lookups, companies, sectors, reload, loading, loadError } = useLookups(me);
-  const [editing, setEditing] = useState<{ id: string | null; updatedAt?: string; values: Record<string, unknown>; locations: Record<string, unknown> } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; updatedAt?: string; values: Record<string, unknown>; locations: Record<string, unknown>; sections: unknown } | null>(null);
+  const [formTab, setFormTab] = useState("basic");
   const [sectorForm, setSectorForm] = useState<{ id: string | null; name: string; detail: string } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -330,7 +411,8 @@ export function BusinessesPanel({ me }: { me: Me }) {
     event.preventDefault();
     if (!editing) return;
     const then = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? "";
-    const body = toInput(COMPANY_FIELDS, editing.values);
+    const servicesTitle = String(editing.values.servicesTitle ?? "");
+    const body = { ...toInput(COMPANY_FIELDS, editing.values), profileSections: sectionsForSave(resolveSections(editing.sections, servicesTitle), servicesTitle) };
     const { locations } = toInput(LOCATION_FIELDS, editing.locations) as { locations: unknown[] };
     const name = String(editing.values.name || "Company");
     await act(async () => {
@@ -340,8 +422,14 @@ export function BusinessesPanel({ me }: { me: Me }) {
       await api(`/api/admin/companies/${id}/locations`, { method: "PUT", body: { locations } });
       if (then === "publish" && currentCompany?.status === "ARCHIVED") await api(`/api/admin/companies/${id}/status`, { body: { action: "restore" } });
       if (then) await api(`/api/admin/companies/${id}/status`, { body: { action: then } });
-      setEditing(null);
-    }, then === "publish" ? `${name} saved and live on the website.` : then === "unpublish" ? `${name} saved and hidden from the website.` : editing.id ? `${name} saved.` : `${name} created as a draft. Publish it when its page is ready.`);
+      if (editing.id) {
+        setEditing(null);
+      } else {
+        // A new company stays open, so its services, leaders and photos can be added next.
+        const { company } = await api<{ company: Company }>(`/api/admin/companies/${id}`);
+        editCompany(company, formTab);
+      }
+    }, then === "publish" ? `${name} saved and live on the website.` : then === "unpublish" ? `${name} saved and hidden from the website.` : editing.id ? `${name} saved.` : `${name} created as a draft. You can now add its services, leaders, photos and more.`);
   }
 
   async function saveSector(event: FormEvent) {
@@ -365,12 +453,15 @@ export function BusinessesPanel({ me }: { me: Me }) {
       id: null,
       values: fromItem(COMPANY_FIELDS, { category: "OTHER", sectorId, sectorLabel: sector?.name ?? "" }),
       locations: fromItem(LOCATION_FIELDS, { locations: [{ name: "Head office", isPrimary: true }] }),
+      sections: null,
     });
+    setFormTab("basic");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  function editCompany(c: Company) {
+  function editCompany(c: Company, tab = "basic") {
     setSectorForm(null);
-    setEditing({ id: c.id, updatedAt: c.updatedAt, values: fromItem(COMPANY_FIELDS, c), locations: fromItem(LOCATION_FIELDS, c) });
+    setEditing({ id: c.id, updatedAt: c.updatedAt, values: fromItem(COMPANY_FIELDS, c), locations: fromItem(LOCATION_FIELDS, c), sections: c.profileSections ?? null });
+    setFormTab(tab);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -383,7 +474,7 @@ export function BusinessesPanel({ me }: { me: Me }) {
   return (
     <>
       <div className="admin-list-heading">
-        <div><h2>Businesses</h2><p aria-busy={loading}>{loading ? "Loading…" : `${sectors.length} categories, ${companies.length} companies`}</p></div>
+        <div><h2>Businesses</h2><p aria-busy={loading}>{loading ? <LoadingInline /> : `${sectors.length} categories, ${companies.length} companies`}</p></div>
         {canCreate && !sectorForm && !editing && <button type="button" className="admin-primary-button" onClick={() => setSectorForm({ id: null, name: "", detail: "" })}>Add category <span aria-hidden="true">＋</span></button>}
       </div>
       {loadError && <p className="admin-message admin-error" role="alert">{loadError} <button type="button" className="admin-link-button" onClick={() => void reload()}>Try again</button></p>}
@@ -401,23 +492,71 @@ export function BusinessesPanel({ me }: { me: Me }) {
         </form>
       )}
 
-      {editing && (
-        <form className="admin-business-form" onSubmit={saveCompany}>
-          <div className="admin-form-heading"><h3>{editing.id ? `Edit ${String(editing.values.name || "company")}` : "New company"}</h3><button type="button" className="admin-close-button" aria-label="Close" onClick={() => setEditing(null)}>×</button></div>
-          <div className="admin-form-grid">
-            <FieldInputs fields={COMPANY_HEAD} values={editing.values} onChange={(values) => setEditing({ ...editing, values })} lookups={lookups} altFrom={String(editing.values.name ?? "")} idPrefix="co" />
-            <FieldInputs fields={LOCATION_FIELDS} values={editing.locations} onChange={(locations) => setEditing({ ...editing, locations })} lookups={lookups} altFrom="" idPrefix="co-loc" />
-            <FieldInputs fields={COMPANY_TAIL} values={editing.values} onChange={(values) => setEditing({ ...editing, values })} lookups={lookups} altFrom={String(editing.values.name ?? "")} idPrefix="co-tail" />
+      {editing && (() => {
+        const fieldTab = FIELD_TABS[formTab];
+        const id = editing.id;
+        const needsSave = !id && !fieldTab;
+        const update = (values: Record<string, unknown>) => setEditing({ ...editing, values });
+        return (
+          <div className="admin-business-form">
+            <div className="admin-form-heading">
+              <h3>{id ? `Edit ${String(editing.values.name || "company")}` : "New company"}</h3>
+              {currentCompany && <span className={`admin-badge admin-badge-${currentCompany.status.toLowerCase()}`}>{label(currentCompany.status)}</span>}
+              {currentCompany && <a className="admin-link-button adm-preview-link" href={`/businesses/${currentCompany.slug}/preview`} target="_blank" rel="noopener noreferrer">Preview page <span aria-hidden="true">↗</span></a>}
+              <button type="button" className="admin-close-button" aria-label="Close" onClick={() => setEditing(null)}>×</button>
+            </div>
+            <div className="adm-company-tabs"><SubTabs tabs={COMPANY_TABS} current={formTab} onChange={setFormTab} /></div>
+
+            <form id="company-form" onSubmit={saveCompany}>
+              {fieldTab && (
+                <div className="admin-form-grid">
+                  <FieldInputs fields={fieldTab} values={editing.values} onChange={update} lookups={lookups} altFrom={String(editing.values.name ?? "")} idPrefix={`co-${formTab}`} />
+                  {formTab === "branches" && <FieldInputs fields={LOCATION_FIELDS} values={editing.locations} onChange={(locations) => setEditing({ ...editing, locations })} lookups={lookups} altFrom="" idPrefix="co-loc" />}
+                  {formTab === "seo" && <SectionsEditor value={editing.sections} servicesTitle={String(editing.values.servicesTitle ?? "")} onChange={(sections) => setEditing({ ...editing, sections })} />}
+                </div>
+              )}
+            </form>
+
+            {needsSave && <p className="adm-tab-note">Save the company first. Then you can add its {COMPANY_TABS.find(([k]) => k === formTab)?.[1].toLowerCase()} here.</p>}
+            {id && formTab === "about" && <ItemsManager me={me} companyId={id} kind="achievements" noun="milestone" lookups={lookups} fields={ACHIEVEMENT_FIELDS.filter((f) => f.k !== "kind")} defaults={{ kind: "MILESTONE" }} filter={(i) => i.kind === "MILESTONE"} intro="Milestones appear as a timeline in About us." describe={(i) => ({ title: String(i.title), meta: i.date ? formatDate(String(i.date), false) : undefined })} />}
+            {id && formTab === "services" && <ItemsManager me={me} companyId={id} kind="offerings" noun="item" lookups={lookups} fields={OFFERING_FIELDS} intro="Each service, product or solution, with its own image and optional detail page." describe={(i) => ({ title: String(i.title), meta: i.body ? "Has a detail page" : undefined })} />}
+            {id && formTab === "leadership" && (
+              hasPermission(me, "leader.update") ? (
+                <div className="adm-gallery-managers">
+                  <section className="adm-card">
+                    <ContentManager key={`leaders-${id}`} me={me} lookups={lookups} config={{
+                      ...LEADER, noun: "leader", heading: "This company's leaders",
+                      filter: (i) => ((i.assignments as { companyId: string | null }[]) ?? []).some((a) => a.companyId === id),
+                      defaults: { assignments: [{ companyId: id, title: "Managing Director", tier: "EXECUTIVE", isManagingDirector: true }] },
+                    }} />
+                    <p className="adm-muted">Name, photo and message appear on the company page. Tick &ldquo;Managing Director of this company&rdquo; in a person&rsquo;s role to show them in the Managing Director card; until then it shows &ldquo;To be announced&rdquo; with the Chairman&rsquo;s photo. Save and publish to put changes on the website.</p>
+                  </section>
+                  <section className="adm-card">
+                    <ContentManager key={`chairman-${id}`} me={me} lookups={lookups} config={{ ...LEADER, noun: "Chairman", heading: "Chairman (shown on every company page)", filter: (i) => i.isChairman === true }} />
+                  </section>
+                </div>
+              ) : <p className="adm-muted">Leaders are managed by people with leadership rights.</p>
+            )}
+            {id && formTab === "businesses" && <ItemsManager me={me} companyId={id} kind="relations" noun="business" lookups={{ ...lookups, companies: lookups.companies.filter(([cid]) => cid !== id) }} fields={RELATION_FIELDS} intro="Subsidiaries, brands, divisions or associated businesses." describe={(i) => ({ title: String((i.relatedCompany as { name?: string } | null)?.name ?? i.name ?? ""), meta: label(String(i.relationType)) })} />}
+            {id && formTab === "projects" && <ItemsManager me={me} companyId={id} kind="achievements" noun="entry" lookups={lookups} fields={ACHIEVEMENT_FIELDS} defaults={{ kind: "PROJECT" }} filter={(i) => i.kind !== "MILESTONE"} intro="Projects, awards, certifications and achievements. Milestones are under About us." describe={(i) => ({ title: String(i.title), meta: `${label(String(i.kind))}${i.date ? `, ${formatDate(String(i.date), false)}` : ""}` })} />}
+            {id && formTab === "news" && <CompanyNews me={me} companyId={id} />}
+            {id && formTab === "careers" && <CompanyCareers me={me} companyId={id} />}
+            {id && formTab === "gallery" && (
+              hasPermission(me, "content.update")
+                ? <ContentManager key={`gallery-${id}`} me={me} lookups={lookups} config={{ ...NEWSROOM.galleries, heading: "Photo albums for this company", filter: (i) => i.companyId === id, defaults: { companyId: id } }} />
+                : <p className="adm-muted">Photo albums are managed by content editors.</p>
+            )}
+
+            <div className="admin-form-actions">
+              <button type="submit" form="company-form" className={canPublish && !companyLive ? "admin-secondary-button" : "admin-primary-button"}>{companyLive ? "Save changes" : id ? "Save as draft" : "Create company"}</button>
+              {canPublish && !companyLive && <button type="submit" form="company-form" value="publish" className="admin-primary-button">Save and publish</button>}
+              {canPublish && companyLive && <button type="submit" form="company-form" value="unpublish" className="admin-secondary-button">Save and unpublish</button>}
+              <button type="button" className="admin-secondary-button" onClick={() => setEditing(null)}>Close</button>
+            </div>
+            <p className="adm-muted">These buttons save the company&rsquo;s details from every tab. Services, businesses, projects and photos are saved with their own buttons.</p>
           </div>
-          {editing.id && <CompanyLeaders me={me} companyId={editing.id} />}
-          <div className="admin-form-actions">
-            <button type="submit" className={canPublish && !companyLive ? "admin-secondary-button" : "admin-primary-button"}>{companyLive ? "Save changes" : "Save as draft"}</button>
-            {canPublish && !companyLive && <button type="submit" value="publish" className="admin-primary-button">Save and publish</button>}
-            {canPublish && companyLive && <button type="submit" value="unpublish" className="admin-secondary-button">Save and unpublish</button>}
-            <button type="button" className="admin-secondary-button" onClick={() => setEditing(null)}>Cancel</button>
-          </div>
-        </form>
-      )}
+        );
+      })()}
 
       <div className="adm-categories">
         {groups.map(({ sector, companies: list }) => (

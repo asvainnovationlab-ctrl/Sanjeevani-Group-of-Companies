@@ -11,7 +11,7 @@ type Row = Record<string, unknown> & { id: string };
 type Input = Record<string, unknown>;
 
 export type ContentType = {
-  model: "faq" | "newsArticle" | "event" | "notice" | "video" | "gallery" | "homepageSlide" | "keySector" | "impactPillar" | "staticPage" | "leader";
+  model: "faq" | "newsArticle" | "event" | "notice" | "video" | "gallery" | "homepageSlide" | "keySector" | "impactPillar" | "staticPage" | "leader" | "communityProgram" | "communityGalleryItem";
   label: string;
   update: PermissionKey;
   publish: PermissionKey;
@@ -64,6 +64,15 @@ function strictBoth<T extends z.ZodRawShape>(shape: T, required: (keyof T)[]) {
 
 const faq = strictBoth({ question: str(5, 300), answer: str(10, 5000), sortOrder }, ["question", "answer"]);
 
+// A photo (an uploaded image) or a video (a YouTube link) in a story's gallery.
+const storyMediaItem = z
+  .object({ mediaId: z.string().uuid().nullable().optional(), videoUrl: youtube.nullable().optional(), caption: optionalStr(300), altText: optionalStr(250) })
+  .strict()
+  .refine((m) => Boolean(m.mediaId || m.videoUrl), "Add a photo or a YouTube link.");
+const storyMedia = z.array(storyMediaItem).max(60);
+const storyMediaInclude = { orderBy: { sortOrder: "asc" }, include: { media: image } } as const;
+const storyMediaIds = (i: Input) => (Array.isArray(i.media) ? ids(...i.media.map((m) => (m as { mediaId?: unknown }).mediaId)) : []);
+
 const news = strictBoth(
   {
     slug: slugSchema,
@@ -78,6 +87,8 @@ const news = strictBoth(
     seoTitle: optionalStr(70),
     seoDescription: optionalStr(160),
     publishAt: z.string().datetime().nullable(),
+    linkUrl: hrefSchema.nullable().optional(),
+    media: storyMedia,
   },
   ["title"],
 );
@@ -93,12 +104,14 @@ const event = strictBoth(
     endsAt: z.string().datetime().nullable(),
     coverImageId: uuidOrNull,
     companyId: uuidOrNull,
+    linkUrl: hrefSchema.nullable().optional(),
+    media: storyMedia,
   },
   ["title", "startsAt"],
 );
 
 const notice = strictBoth(
-  { title: str(3, 200), body: optionalStr(5000), noticeDate: z.string().datetime(), companyId: uuidOrNull, attachmentId: uuidOrNull },
+  { title: str(3, 200), body: optionalStr(5000), noticeDate: z.string().datetime(), companyId: uuidOrNull, attachmentId: uuidOrNull, media: storyMedia },
   ["title", "noticeDate"],
 );
 
@@ -122,6 +135,14 @@ const impact = strictBoth(
   ["tab", "title", "imageAlt", "paragraphs"],
 );
 
+const communityProgram = strictBoth(
+  { name: str(2, 160), tagline: optionalStr(200), description: str(10, 3000), logoId: uuidOrNull, photoId: uuidOrNull, websiteUrl: hrefSchema.nullable().optional(), sortOrder },
+  ["name", "description"],
+);
+
+// A photo (with its description for screen readers) or a short text note.
+const communityTile = strictBoth({ imageId: uuidOrNull, altText: optionalStr(250), text: optionalStr(600), sortOrder }, []);
+
 const page = strictBoth(
   { key: slugSchema, title: str(2, 200), intro: optionalStr(1000), body: blocksSchema.nullable(), seoTitle: optionalStr(70), seoDescription: optionalStr(160) },
   ["key", "title"],
@@ -142,7 +163,7 @@ const leader = strictBoth(
     instagramUrl: socialUrl,
     xUrl: socialUrl,
     assignments: z
-      .array(z.object({ companyId: z.string().uuid().nullable(), title: str(2, 120), tier: z.enum(["BOARD", "TEAM"]).default("TEAM"), isManagingDirector: z.boolean().default(false) }))
+      .array(z.object({ companyId: z.string().uuid().nullable(), title: str(2, 120), tier: z.enum(["BOARD", "EXECUTIVE", "TEAM"]).default("TEAM"), isManagingDirector: z.boolean().default(false) }))
       .min(1)
       .max(20),
     career: z.array(z.object({ period: str(1, 60), position: str(1, 160), organisation: str(1, 160) })).max(40),
@@ -165,25 +186,25 @@ export const CONTENT_TYPES = {
   },
   news: {
     model: "newsArticle", scope: "company", stamps: "approve", label: "News article", update: "content.update", publish: "content.publish", ...news,
-    toData: (i) => ({ ...pick(i, ["slug", "type", "title", "excerpt", "body", "coverImageId", "companyId", "categoryId", "tags", "seoTitle", "seoDescription"]), publishAt: dateField(i.publishAt) }),
+    toData: (i, mode) => ({ ...pick(i, ["slug", "type", "title", "excerpt", "body", "coverImageId", "companyId", "categoryId", "tags", "seoTitle", "seoDescription", "linkUrl"]), publishAt: dateField(i.publishAt), media: nested(i.media, mode) }),
     owners: companyOwner, slugFrom: "title", publicKey: "slug",
-    include: { coverImage: image, company: { select: { id: true, name: true, slug: true } }, category: { select: { slug: true, name: true } } },
+    include: { coverImage: image, company: { select: { id: true, name: true, slug: true } }, category: { select: { slug: true, name: true } }, media: storyMediaInclude },
     orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     publicWhere: (now) => ({ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }),
-    mediaIds: (i) => [...ids(i.coverImageId), ...blockMediaIds(i.body as Block[] | null)],
+    mediaIds: (i) => [...ids(i.coverImageId), ...blockMediaIds(i.body as Block[] | null), ...storyMediaIds(i)],
   },
   events: {
     model: "event", scope: "company", stamps: "approve", label: "Event", update: "content.update", publish: "content.publish", ...event,
-    toData: (i) => ({ ...pick(i, ["slug", "title", "summary", "body", "venue", "coverImageId", "companyId"]), startsAt: dateField(i.startsAt), endsAt: dateField(i.endsAt) }),
+    toData: (i, mode) => ({ ...pick(i, ["slug", "title", "summary", "body", "venue", "coverImageId", "companyId", "linkUrl"]), startsAt: dateField(i.startsAt), endsAt: dateField(i.endsAt), media: nested(i.media, mode) }),
     owners: companyOwner, slugFrom: "title", publicKey: "slug",
-    include: { coverImage: image, company: { select: { id: true, name: true, slug: true } } },
-    orderBy: [{ startsAt: "desc" }], mediaIds: (i) => [...ids(i.coverImageId), ...blockMediaIds(i.body as Block[] | null)],
+    include: { coverImage: image, company: { select: { id: true, name: true, slug: true } }, media: storyMediaInclude },
+    orderBy: [{ startsAt: "desc" }], mediaIds: (i) => [...ids(i.coverImageId), ...blockMediaIds(i.body as Block[] | null), ...storyMediaIds(i)],
   },
   notices: {
     model: "notice", scope: "company", stamps: "edit", label: "Notice", update: "content.update", publish: "content.publish", ...notice,
-    toData: (i) => ({ ...pick(i, ["title", "body", "companyId", "attachmentId"]), noticeDate: dateField(i.noticeDate) }),
-    owners: companyOwner, include: { attachment: image, company: { select: { id: true, name: true, slug: true } } },
-    orderBy: [{ noticeDate: "desc" }], mediaIds: (i) => ids(i.attachmentId),
+    toData: (i, mode) => ({ ...pick(i, ["title", "body", "companyId", "attachmentId"]), noticeDate: dateField(i.noticeDate), media: nested(i.media, mode) }),
+    owners: companyOwner, include: { attachment: image, company: { select: { id: true, name: true, slug: true } }, media: storyMediaInclude },
+    orderBy: [{ noticeDate: "desc" }], mediaIds: (i) => [...ids(i.attachmentId), ...storyMediaIds(i)],
   },
   videos: {
     model: "video", scope: "group", stamps: "none", label: "Video", update: "content.update", publish: "content.publish", ...video,
@@ -212,6 +233,16 @@ export const CONTENT_TYPES = {
     model: "impactPillar", scope: "group", stamps: "none", label: "Impact pillar", update: "content.update", publish: "content.publish", ...impact,
     toData: (i) => pick(i, ["tab", "title", "imageId", "imageAlt", "paragraphs", "sortOrder"]),
     owners: groupOwner, include: { image }, orderBy: [{ sortOrder: "asc" }], mediaIds: (i) => ids(i.imageId),
+  },
+  "community-programs": {
+    model: "communityProgram", scope: "group", stamps: "none", label: "Community organisation", update: "content.update", publish: "content.publish", ...communityProgram,
+    toData: (i) => pick(i, ["name", "tagline", "description", "logoId", "photoId", "websiteUrl", "sortOrder"]),
+    owners: groupOwner, include: { logo: image, photo: image }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], mediaIds: (i) => ids(i.logoId, i.photoId),
+  },
+  "community-gallery": {
+    model: "communityGalleryItem", scope: "group", stamps: "none", label: "Community gallery tile", update: "content.update", publish: "content.publish", ...communityTile,
+    toData: (i) => pick(i, ["imageId", "altText", "text", "sortOrder"]),
+    owners: groupOwner, include: { image }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], mediaIds: (i) => ids(i.imageId),
   },
   pages: {
     model: "staticPage", scope: "group", stamps: "approve", label: "Page", update: "content.update", publish: "content.publish", ...page,
