@@ -1,6 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { businessGroups, type Business } from "@/data/businesses";
 
@@ -18,14 +19,35 @@ export default function CareersNavMenu({
   businesses: Business[];
   isCurrent?: boolean;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleMainLinkClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    setIsOpen(!isOpen);
+  };
+
+  const handleClickOutside = (event: MouseEvent) => {
+    if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      setIsOpen(false);
+    }
+  };
+
+  const handleItemClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    navigate(event, href);
+  };
+
   return (
-    <div className="reference-nav-item careers-nav-item">
+    <div
+      className={`reference-nav-item careers-nav-item${isOpen ? " is-open" : ""}`}
+      ref={containerRef}
+      onMouseLeave={() => setIsOpen(false)}
+    >
       <Link
         className={isCurrent ? "is-current" : ""}
         href="/careers"
         aria-haspopup="true"
-        aria-expanded="false"
-        onClick={(event) => navigate(event, "/careers")}
+        aria-expanded={isOpen}
+        onClick={handleMainLinkClick}
       >
         Careers <span className="reference-nav-chevron" aria-hidden="true">⌄</span>
       </Link>
@@ -38,7 +60,7 @@ export default function CareersNavMenu({
                 className={companies.length ? "has-sub" : ""}
                 href="/careers"
                 aria-haspopup={companies.length ? "true" : undefined}
-                onClick={(event) => navigate(event, "/careers")}
+                onClick={(event) => handleItemClick(event, "/careers")}
               >
                 {category.label}
               </Link>
@@ -48,7 +70,7 @@ export default function CareersNavMenu({
                   {companies.map((business) => {
                     const href = `/careers?company=${encodeURIComponent(business.name)}`;
                     return (
-                      <Link href={href} key={business._id} onClick={(event) => navigate(event, href)}>
+                      <Link href={href} key={business._id} onClick={(event) => handleItemClick(event, href)}>
                         {business.name}
                       </Link>
                     );
