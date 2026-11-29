@@ -15,7 +15,7 @@ import NewsroomGallery from "@/components/NewsroomGallery";
 import CareerVacancies from "@/components/CareerVacancies";
 import VacancyDetail from "@/components/VacancyDetail";
 import { careerAreas, getAreaVacancies, type Vacancy } from "@/data/careers";
-import { chairmanSocials, leaderHref, leadershipBoard, leadershipTeam, type LeaderSocials } from "@/data/leaders";
+import { chairmanSocials, leaderHref, leaderInitials, leadershipBoard, leadershipTeam, type LeaderSocials } from "@/data/leaders";
 import LegalDocument from "@/components/LegalDocument";
 import BusinessNavMenu from "@/components/BusinessNavMenu";
 import AboutNavMenu from "@/components/AboutNavMenu";
@@ -60,9 +60,9 @@ const communityFoundations: { name: string; logo?: string; photo: string; taglin
   {
     name: "Khuma Aryal Foundation",
     logo: "/khuma.png",
-    photo: "/aama.jpg",
+    photo: "/key%20factor/edu.jpg",
     description: "Guiding young lives through education, health, sports and employment. We work to prevent the problems faced by young people by offering good counselling, real opportunity and steady community support across Nepal.",
-    website: "",
+    website: "https://khumaaryalfoundation.org.np",
   },
   {
     name: "Sanjeevani Developers",
@@ -77,7 +77,7 @@ const communityFoundations: { name: string; logo?: string; photo: string; taglin
 // TODO: replace these placeholder photos with real community programme photos.
 const communityGallery: ({ type: "photo"; src: string; alt: string } | { type: "text"; text: string })[] = [
   { type: "photo", src: "/hospital.jpg", alt: "Sanjeevani hospital serving the community" },
-  { type: "photo", src: "/aama.jpg", alt: "Community members with Sanjeevani Group" },
+  { type: "photo", src: "/impact/impact.jpg", alt: "Community members with Sanjeevani Group" },
   { type: "photo", src: "/education.jpg", alt: "Students learning at a Sanjeevani school" },
   { type: "photo", src: "/medical%20college.jpg", alt: "Sanjeevani medical college campus" },
   { type: "text", text: "Sanjeevani Group's businesses are part of the communities around them. Through healthcare, education and agriculture, our companies work to bring quality services closer to people across Nepal." },
@@ -1088,7 +1088,11 @@ export default function SectionPage({ section, companySlug, leaderSlug, careerAr
                     {group.map((leader, index) => (
                       <article className="leadership-card leadership-reveal" key={`${leader.name}-${index}`} style={{ "--i": index } as CSSProperties} onMouseMove={tiltCard} onMouseLeave={resetTilt}>
                         <div className="leadership-photo">
-                          <Image src={leader.photo} alt={`Portrait of ${leader.name}`} fill sizes="(max-width: 780px) 100vw, 33vw" />
+                          {leader.photo ? (
+                            <Image src={leader.photo} alt={`Portrait of ${leader.name}`} fill sizes="(max-width: 780px) 100vw, 33vw" />
+                          ) : (
+                            <span className="leader-initials" aria-hidden="true">{leaderInitials(leader.name)}</span>
+                          )}
                         </div>
                         <div className="leadership-info">
                           <h3><Link className="leadership-card-link" href={leaderHref(leader)}>{leader.name}</Link></h3>

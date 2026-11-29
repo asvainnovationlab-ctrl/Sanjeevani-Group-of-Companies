@@ -42,7 +42,7 @@ export const latestPressReleases: NewsroomStory[] = [
     link: "https://nayapusta.com/2026/09/03/239400/",
   },
   // SAMPLE items added to test Show more; remove when real ones are published.
-  { image: "/aama.jpg", alt: "Sample press release: new outpatient wing", date: "August 2026", title: "Sample press release: new outpatient wing", summary: "Sample press release for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
+  { image: "/hospital.jpg", alt: "Sample press release: new outpatient wing", date: "August 2026", title: "Sample press release: new outpatient wing", summary: "Sample press release for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/education.jpg", alt: "Sample press release: scholarship programme", date: "July 2026", title: "Sample press release: scholarship programme", summary: "Sample press release for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/hydro.png", alt: "Sample press release: hydropower milestone", date: "June 2026", title: "Sample press release: hydropower milestone", summary: "Sample press release for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/key%20factor/edu.jpg", alt: "Sample press release: agro export partnership", date: "May 2026", title: "Sample press release: agro export partnership", summary: "Sample press release for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
@@ -53,7 +53,7 @@ export const latestPressReleases: NewsroomStory[] = [
 // SAMPLE news stories added to test Show more; remove when real news is published.
 export const latestNews: NewsroomStory[] = [
   { image: "/key%20factor/construction.jpg", alt: "Sample news: new MRI service starts", date: "August 2026", title: "Sample news: new MRI service starts", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
-  { image: "/aama.jpg", alt: "Sample news: students win quiz contest", date: "July 2026", title: "Sample news: students win quiz contest", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
+  { image: "/education.jpg", alt: "Sample news: students win quiz contest", date: "July 2026", title: "Sample news: students win quiz contest", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/education.jpg", alt: "Sample news: road access to project site", date: "June 2026", title: "Sample news: road access to project site", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/hydro.png", alt: "Sample news: new academic session begins", date: "May 2026", title: "Sample news: new academic session begins", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
   { image: "/key%20factor/edu.jpg", alt: "Sample news: hospital adds ICU beds", date: "April 2026", title: "Sample news: hospital adds ICU beds", summary: "Sample news story for testing the newsroom. Replace it with a real one in Admin \u2192 Newsroom." },
@@ -99,7 +99,7 @@ export const latestEvents: NewsroomStory[] = [
 // Example: { url: "https://www.youtube.com/watch?v=VIDEO_ID", title: "Video title", thumbnail: "/photo.jpg" },
 // thumbnail is optional; without it YouTube's own thumbnail is shown.
 export const youtubeVideos: { url: string; title: string; thumbnail?: string }[] = [
-  { url: "https://youtu.be/HF5RPCxa0m0", title: "Maya Pirati – Trishna Gurung | Best Of Hits Collection Song", thumbnail: "/aama.jpg" },
+  { url: "https://youtu.be/HF5RPCxa0m0", title: "Maya Pirati – Trishna Gurung | Best Of Hits Collection Song", thumbnail: "/impact/impact.jpg" },
   { url: "https://youtu.be/HF5RPCxa0m0", title: "Maya Pirati – Trishna Gurung | Best Of Hits Collection Song", thumbnail: "/hospital.jpg" },
   { url: "https://youtu.be/HF5RPCxa0m0", title: "Maya Pirati – Trishna Gurung | Best Of Hits Collection Song", thumbnail: "/medical%20college.jpg" },
   { url: "https://youtu.be/HF5RPCxa0m0", title: "Maya Pirati – Trishna Gurung | Best Of Hits Collection Song", thumbnail: "/education.jpg" },
@@ -119,30 +119,19 @@ export function getYouTubeId(url: string) {
   return match ? match[1] : null;
 }
 
-// TODO: replace these sample notices with real ones from each company (newest first).
+// Real notices taken from each company's own website (newest first), checked 2026-11-29.
+// Each links to the original notice. Sites with no readable notices are not listed.
 export const companyNotices: CompanyNotice[] = [
-  {
-    company: "Nepalgunj Medical College",
-    date: "November 2026",
-    title: "Entrance exam schedule published",
-  },
-  {
-    company: "Sanjeevani Hospital, Nepalgunj",
-    date: "November 2026",
-    title: "OPD hours extended on weekdays",
-  },
-  {
-    company: "Mount Everest Boarding School",
-    date: "October 2026",
-    title: "Admissions open for the new session",
-  },
-  // SAMPLE items added to test Show more; remove when real ones are published.
-  { company: "Sanjeevani Hospital, Pokhara", date: "August 2026", title: "Sample notice 4: replace with a real notice" },
-  { company: "Gandaki Medical College", date: "July 2026", title: "Sample notice 5: replace with a real notice" },
-  { company: "Om Agro", date: "June 2026", title: "Sample notice 6: replace with a real notice" },
-  { company: "Laughing Budha Hydro Power", date: "May 2026", title: "Sample notice 7: replace with a real notice" },
-  { company: "Universal Medical College", date: "April 2026", title: "Sample notice 8: replace with a real notice" },
-  { company: "Khilung Kalika Construction", date: "March 2026", title: "Sample notice 9: replace with a real notice" },
+  { company: "Nepalgunj Medical College", date: "November 2026", title: "Admission open for MECEE-qualified students: MBBS, BDS, B.Sc. Nursing, B.Sc. MLT & B.Sc. MIT", href: "https://www.ngmc.edu.np/news-and-events/notice/admission-open-mecee-qualified-students-mbbs-bds-b-sc-nursing-b-sc-mlt-b-sc-mit-for-admission-inquiries-contact-977-81-540403-977-9848030421" },
+  { company: "Nepalgunj Medical College", date: "November 2026", title: "Kartik 2083 dialysis patient details", href: "https://www.ngmc.edu.np/news-and-events/notice" },
+  { company: "Universal Medical College", date: "October 2026", title: "Notice about MBBS 45th internship rotation", href: "https://ucms.edu.np/about/notices/notice-about-mbbs-45th-internship-rotation/" },
+  { company: "Universal Medical College", date: "September 2026", title: "Free dialysis patient treatment", href: "https://ucms.edu.np/about/notices/free-dialysis-patient-treatment/" },
+  { company: "Universal Medical College", date: "September 2026", title: "Vacancy announcement for Staff Nurses", href: "https://ucms.edu.np/about/notices/vacancy-announcement-for-staff-nurses/" },
+  { company: "Universal Medical College", date: "August 2026", title: "Admission open 2026", href: "https://ucms.edu.np/about/notices/notice-about-admission-open-2026/" },
+  { company: "Universal Medical College", date: "May 2026", title: "Vacancy announcement for different positions", href: "https://ucms.edu.np/about/notices/vacancy-announcement-for-different-positions/" },
+  { company: "Universal Medical College", date: "April 2026", title: "PG (MD/MS/MDS/MN/MPH) counselling and orientation", href: "https://ucms.edu.np/about/notices/notice-on-pg-counseling/" },
+  { company: "Universal Medical College", date: "March 2026", title: "Notice for vacancy announcement", href: "https://ucms.edu.np/about/notices/notice-for-vacancy-announcement/" },
+  { company: "Universal Medical College", date: "March 2026", title: "Notice on vacancy announcement", href: "https://ucms.edu.np/about/notices/notice-on-vacancy-announcement/" },
 ];
 
 // Newsroom gallery: the Photos and Videos tabs below the YouTube section.

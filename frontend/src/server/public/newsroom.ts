@@ -65,6 +65,8 @@ const EMPTY: NewsroomData = {
 };
 
 const image = { select: { url: true, altText: true } } as const;
+// A notice or story that came from a company's own website links straight there.
+const officialUrl = (text?: string | null) => text?.match(/https:\/\/[^\s)]+/)?.[0];
 const pathFor = (type: string) => (type === "PRESS_RELEASE" ? "press-releases" : "news");
 
 async function fromDatabase(): Promise<NewsroomData> {
@@ -88,13 +90,13 @@ async function fromDatabase(): Promise<NewsroomData> {
     date: formatKathmandu(a.publishedAt ?? a.createdAt),
     title: a.title,
     summary: a.excerpt ?? "",
-    href: `/newsroom/${pathFor(a.type)}/${a.slug}`,
+    href: (a.linkUrl && /^https:\/\//.test(a.linkUrl) ? a.linkUrl : undefined) ?? `/newsroom/${pathFor(a.type)}/${a.slug}`,
   });
 
   return {
     noticeStories: noticeStories(notices.map((n) => ({
       company: n.company?.name ?? "Sanjeevani Group", date: formatKathmandu(n.noticeDate), title: n.title,
-      href: `/newsroom/notices/${n.id}`, image: n.attachment?.url, summary: `${n.company?.name ?? "Sanjeevani Group"}${n.body ? `: ${n.body.slice(0, 140)}` : ""}`,
+      href: officialUrl(n.body) ?? `/newsroom/notices/${n.id}`, image: n.attachment?.url, summary: `${n.company?.name ?? "Sanjeevani Group"}${n.body ? `: ${n.body.slice(0, 140)}` : ""}`,
     }))),
     pressReleases: articles.filter((a) => a.type === "PRESS_RELEASE").map(story),
     news: articles.filter((a) => a.type !== "PRESS_RELEASE").map(story),
@@ -107,7 +109,7 @@ async function fromDatabase(): Promise<NewsroomData> {
       summary: e.summary ?? "",
       href: `/newsroom/events/${e.slug}`,
     })),
-    notices: notices.map((n) => ({ company: n.company?.name ?? "Sanjeevani Group", date: formatKathmandu(n.noticeDate), title: n.title, href: `/newsroom/notices/${n.id}` })),
+    notices: notices.map((n) => ({ company: n.company?.name ?? "Sanjeevani Group", date: formatKathmandu(n.noticeDate), title: n.title, href: officialUrl(n.body) ?? `/newsroom/notices/${n.id}` })),
     youtube: videos.filter((v) => v.placement === "NEWSROOM_YOUTUBE" && v.url).map((v) => ({ url: v.url!, title: v.title, thumbnail: v.thumbnail?.url })),
     photos: galleries.flatMap((g) => g.items.map((i) => ({ src: i.media.url, alt: i.altText, caption: i.caption }))),
     albums: galleries.filter((g) => g.items.length > 0).map((g) => ({
